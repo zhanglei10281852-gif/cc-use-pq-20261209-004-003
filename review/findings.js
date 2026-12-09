@@ -1,5 +1,6 @@
 import { demand } from '../lib/contract.js';
 import { checkAuthority, collectAuthority, problem, reference } from './authority.js';
+import { modularAudit } from './wrapclock.js';
 
 export const POLICY = 'visit-witness/1';
 const MIN_CONTACT = 60;
@@ -83,6 +84,7 @@ function group(records) {
 }
 
 export function auditTape(tape) {
+  if (tape.version === 2) return modularAudit(tape);
   const visits = group(tape.records).map(([visit, events]) => reconstruct(visit, events));
   const counts = { confirmed: 0, outsideAuthority: 0, needsEvidence: 0 };
   for (const { result } of visits) {
@@ -121,5 +123,6 @@ export function projectVisit(visit) {
     observed: Object.fromEntries(Object.entries(visit.witnesses).map(([label, evidence]) =>
       [label, evidence?.tick ?? null])),
     issues: visit.issues.map(({ code, severity }) => ({ code, severity })),
+    ...(visit.clock ? { clock: visit.clock } : {}),
   };
 }

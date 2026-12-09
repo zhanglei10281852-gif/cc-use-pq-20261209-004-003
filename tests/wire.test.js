@@ -32,7 +32,7 @@ test('CRC agrees with the standard vector and the envelope preserves all indepen
   assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926);
   const decoded = decodeRecord(packet(2, 1, 5, 42, 92, 321, 825), 35);
   assert.deepEqual(decoded, {
-    frame: 35, kind: 'grant', actor: 'office', sequence: 5, visit: 42,
+    frame: 35, version: 1, kind: 'grant', actor: 'office', sequence: 5, visit: 42,
     ticket: 92, tick: 321, detail: 825,
   });
   assert.equal(RECORD_SIZE, 32);
@@ -91,7 +91,9 @@ test('bytes, logical actor and meaningful fields are independently verified', ()
   const wrongVersion = Buffer.from(template);
   wrongVersion[4] = 2;
   assert.throws(() => decodeRecord(badCrc, 11), { code: 'CHECKSUM', message: /11/ });
-  assert.throws(() => decodeRecord(wrongVersion, 4), { code: 'WIRE', message: /envelope/ });
+  wrongVersion.writeUInt32LE(1024, 20);
+  wrongVersion.writeUInt32LE(crc32(wrongVersion.subarray(0, 28)), 28);
+  assert.throws(() => decodeRecord(wrongVersion, 4), { code: 'WIRE', message: /residue/ });
   assert.throws(() => decodeRecord(packet(4, 3, 1, 41, 91, 400), 2), { code: 'WIRE', message: /source/ });
   assert.throws(() => decodeRecord(packet(4, 2, 1, 41, 0, 400), 2), { code: 'WIRE', message: /ticket/ });
   assert.throws(() => decodeRecord(packet(4, 2, 1, 41, 91, 120001), 2), { code: 'WIRE', message: /time/ });

@@ -36,12 +36,13 @@ export function inspectTape(tape, outcome, { visit, limit = 40 } = {}) {
   int(limit, 1, 256, 'record display limit');
   const selection = outcome.visits.filter((entry) => visit === undefined || entry.visit === visit);
   const physical = arrivals(tape, visit, limit);
-  const reconstructed = selection.map(({ visit, timeline, result }) => {
+  const reconstructed = selection.map(({ visit, timeline, result, clock }) => {
     const actual = tape.records.filter((event) => event.visit === visit);
     const delayed = disagreements(timeline, actual);
     return {
       visit,
       status: result,
+      ...(clock ? { clock: { model: clock.model, modulus: clock.modulus, ambiguous: clock.ambiguous } } : {}),
       sorted: timeline.slice(0, limit),
       outOfArrivalOrder: delayed.slice(0, limit),
       complete: timeline.length <= limit && delayed.length <= limit,

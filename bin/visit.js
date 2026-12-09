@@ -116,7 +116,7 @@ function exitCode(error) {
 
 const help = [
   'visit-witness',
-  'collect   --cabinet DIR --id ID --situation routine|revoked|unconfirmed|late|parallel',
+  'collect   --cabinet DIR --id ID --situation routine|revoked|unconfirmed|late|parallel|rollover|wrapgap',
   'review    --cabinet DIR --id ID',
   'tape      --cabinet DIR --id ID [--visit N] [--limit N]',
   'list      --cabinet DIR [--after ID] [--limit N]',

@@ -61,16 +61,17 @@ export function collectAuthority(events, issues) {
   };
 }
 
-export function checkAuthority(window, evidence, issues) {
+export function checkAuthority(window, evidence, issues, timeOf = (event) => event.tick) {
   if (!window) return;
   for (const event of evidence.filter(Boolean)) {
+    const tick = timeOf(event);
     if (event.ticket !== window.ticket) {
       problem(issues, 'wrong-ticket-' + event.kind, 'outside', [event]);
       continue;
     }
-    if (event.tick < window.start) {
+    if (tick < window.start) {
       problem(issues, 'before-grant-' + event.kind, 'outside', [event]);
-    } else if (event.tick >= window.deadline) {
+    } else if (tick >= window.deadline) {
       const revoked = window.revoked?.tick === window.deadline;
       problem(issues, (revoked ? 'after-revocation-' : 'after-cutoff-') + event.kind, 'outside', [event]);
     }

@@ -35,6 +35,29 @@ function boundaries(findings, tick) {
   };
 }
 
+function modularView(findings, frame) {
+  const clock = findings.clock;
+  if (!clock) return null;
+  const options = clock.tenableTimelines.map((timeline) => {
+    const assignment = timeline.assignments.find((entry) => entry.frame === frame);
+    return assignment ? {
+      candidate: timeline.candidate,
+      verdict: timeline.verdict,
+      round: assignment.round,
+      residue: assignment.residue,
+      tick: assignment.tick,
+      scope: boundaries(findings, assignment.tick),
+    } : null;
+  }).filter(Boolean);
+  return {
+    model: clock.model,
+    modulus: clock.modulus,
+    ambiguous: clock.ambiguous,
+    observedCrossings: clock.observedCrossings,
+    candidates: options,
+  };
+}
+
 function relevantDecision(findings, frame, tick) {
   if (findings.window === null) return { assessment: 'not-verifiable', role: null, affected: [] };
   const observed = stages.find((key) => findings.witnesses[key]?.frame === frame) ?? null;
@@ -74,14 +97,17 @@ export function explainFrame(body, tape, frame) {
   const finding = body.review.visits.find(({ visit }) => visit === record.visit);
   const related = finding.timeline.filter((event) => event.frame !== record.frame &&
     (event.ticket === record.ticket || event.actor === 'office')).map(premise);
+  const modularClock = modularView(finding, record.frame);
+  const representativeTick = modularClock?.candidates[0]?.tick ?? record.tick;
   return {
     frame,
     found: true,
     type: replay ? 'duplicate-delivery' : 'record',
     ...(replay ? { replay } : {}),
     executed: actualRecord(record, raw),
-    scopeAtEvent: boundaries(finding, record.tick),
-    decision: relevantDecision(finding, record.frame, record.tick),
+    scopeAtEvent: boundaries(finding, representativeTick),
+    ...(modularClock ? { modularClock } : {}),
+    decision: relevantDecision(finding, record.frame, representativeTick),
     related,
   };
 }
@@ -113,6 +139,15 @@ export function deliveryBreakdown(body, tape, { visit } = {}) {
     visit: visit ?? null,
     result: visit === undefined ? body.review.status : disposition?.result ?? null,
     sources: groups,
+    ...(body.review.policy === 'visit-witness/2' ? {
+      fieldClock: {
+        model: 'modular-field-clock',
+        modulus: disposition?.clock?.modulus ?? null,
+        ambiguous: disposition?.clock?.ambiguous ?? null,
+        observedCrossings: disposition?.clock?.observedCrossings ?? [],
+        tenableTimelines: disposition?.clock?.tenableTimelines ?? [],
+      },
+    } : {}),
     diagnostics: {
       physicalFrames: tape.physicalFrames,
       literalRedeliveries: tape.duplicates.length,

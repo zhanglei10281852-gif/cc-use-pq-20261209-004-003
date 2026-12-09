@@ -84,7 +84,8 @@ export function profileDelivery(tape, { visit, sampleLimit = 8 } = {}) {
   const segments = partition(records, 'visit');
   return {
     visit: visit ?? null,
-    anchor: 'event-clock-ms',
+    anchor: tape.version === 2 ? 'modular-field-clock-residue' : 'event-clock-ms',
+    ...(tape.version === 2 ? { fieldClockModulus: 1024, note: 'tick values are field clock residues; see review clock section for reconstructed rounds' } : {}),
     overall: delayedWithin(records, sampleLimit),
     sources: [...sources].map(([actor, events]) => ({
       actor, ...delayedWithin(events, sampleLimit),

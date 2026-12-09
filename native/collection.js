@@ -4,7 +4,7 @@ import { demand, int, VisitFault, wrap } from '../lib/contract.js';
 import { BYTE_LIMIT, TapeReader } from '../wire/reader.js';
 import { sameArtifact } from './artifact.js';
 
-const situations = new Set(['routine', 'revoked', 'unconfirmed', 'late', 'parallel']);
+const situations = new Set(['routine', 'revoked', 'unconfirmed', 'late', 'parallel', 'rollover', 'wrapgap']);
 
 export function validateSituation(situation) {
   demand(situations.has(situation), 'INPUT', 'Unknown synthetic situation');

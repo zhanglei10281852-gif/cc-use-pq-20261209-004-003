@@ -1,5 +1,5 @@
 import { demand } from '../lib/contract.js';
-import { decodeRecord, End, MAX_FRAMES, RECORD_SIZE } from './record.js';
+import { decodeRecord, End, MAX_FRAMES, Office, RECORD_SIZE, WRAP_TICKS } from './record.js';
 
 export const BYTE_LIMIT = MAX_FRAMES * RECORD_SIZE;
 
@@ -11,6 +11,7 @@ export class TapeReader {
   #events = [];
   #duplicates = [];
   #ending;
+  #version;
   #done = false;
   #broken = false;
 
@@ -39,6 +40,8 @@ export class TapeReader {
     const number = ++this.#physical;
     demand(number <= MAX_FRAMES, 'BUDGET', 'Frame count exceeds evidence budget');
     const event = decodeRecord(raw, number);
+    if (this.#version === undefined) this.#version = event.version;
+    demand(event.version === this.#version, 'WIRE', 'Mixed wire protocol versions on one tape');
     const track = this.#tracks.get(event.actor) ?? new Map();
     if (!this.#tracks.has(event.actor)) this.#tracks.set(event.actor, track);
     const first = track.get(event.sequence);
@@ -58,10 +61,19 @@ export class TapeReader {
     this.#done = true;
     demand(this.#filled === 0, 'TRUNCATED', 'Partial record at end of evidence');
     demand(this.#ending, 'TRUNCATED', 'Terminal end marker is missing');
-    demand(this.#events.every(({ tick }) => tick <= this.#ending.tick), 'WIRE', 'Occurrence time exceeds end marker');
+    demand(this.#ending.tick >= (this.#version === 2 ? WRAP_TICKS : 0),
+      'WIRE', 'Batch end precedes the clock horizon');
+    if (this.#version === 1) {
+      demand(this.#events.every(({ tick }) => tick <= this.#ending.tick), 'WIRE', 'Occurrence time exceeds end marker');
+    } else {
+      demand(this.#events.every((event) =>
+        event.actor === Office ? event.tick <= this.#ending.tick : event.tick < WRAP_TICKS),
+        'WIRE', 'Occurrence time exceeds end marker');
+    }
     const opened = new Set(this.#events.filter(({ kind }) => kind === 'open').map(({ visit }) => visit));
     demand(opened.size === this.#ending.detail, 'WIRE', 'Terminal visit count disagrees with observed openings');
     return {
+      version: this.#version,
       records: this.#events.slice(),
       duplicates: this.#duplicates.slice(),
       physicalFrames: this.#physical,

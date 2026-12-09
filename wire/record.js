@@ -3,6 +3,8 @@ import { demand } from '../lib/contract.js';
 export const RECORD_SIZE = 32;
 export const MAX_FRAMES = 4096;
 export const MAX_TICK = 120_000;
+export const WIRE_VERSIONS = new Set([1, 2]);
+export const WRAP_TICKS = 1024;
 export const End = 'end';
 export const Office = 'office';
 const magic = Buffer.from('VLOG');
@@ -34,7 +36,8 @@ export function crc32(value) {
 export function decodeRecord(bytes, number) {
   const label = ' at frame ' + number;
   demand(Buffer.isBuffer(bytes) && bytes.length === RECORD_SIZE, 'WIRE', 'Bad frame size' + label);
-  demand(bytes.subarray(0, 4).equals(magic) && bytes[4] === 1 && bytes[7] === 0,
+  const version = bytes[4];
+  demand(bytes.subarray(0, 4).equals(magic) && WIRE_VERSIONS.has(version) && bytes[7] === 0,
     'WIRE', 'Unknown envelope or flags' + label);
   demand(bytes.readUInt32LE(28) === crc32(bytes.subarray(0, 28)), 'CHECKSUM', 'Frame checksum mismatch' + label);
   const kind = rules.get(bytes[5]);
@@ -46,6 +49,9 @@ export function decodeRecord(bytes, number) {
   const tick = bytes.readUInt32LE(20);
   const detail = bytes.readUInt32LE(24);
   demand(sequence > 0 && sequence <= MAX_FRAMES && tick <= MAX_TICK, 'WIRE', 'Invalid source sequence or time' + label);
+  if (version === 2 && actor !== Office) {
+    demand(tick < WRAP_TICKS, 'WIRE', 'Field clock residue must stay below the wrap modulus' + label);
+  }
   demand((kind.name === End) === (visit === 0) && kind.ticket === (ticket > 0),
     'WIRE', 'Invalid visit or ticket identity' + label);
   if (kind.detail === 'later') {
@@ -55,5 +61,5 @@ export function decodeRecord(bytes, number) {
   } else {
     demand(detail === 0, 'WIRE', 'Unexpected detail for record type' + label);
   }
-  return { frame: number, kind: kind.name, actor, sequence, visit, ticket, tick, detail };
+  return { frame: number, version, kind: kind.name, actor, sequence, visit, ticket, tick, detail };
 }

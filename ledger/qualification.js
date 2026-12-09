@@ -6,6 +6,8 @@ const CAT = {
   unconfirmed: { label: 'surface-missing-witness', expected: ['needs-evidence'] },
   late: { label: 'refuse-expired-ticket', expected: ['outside-authority'] },
   parallel: { label: 'contain-cross-visit-gaps', expected: ['confirmed', 'needs-evidence'] },
+  rollover: { label: 'reconstruct-wrapped-field-clock', expected: ['confirmed'] },
+  wrapgap: { label: 'hold-ambiguous-round-as-unproven', expected: ['needs-evidence'] },
 };
 
 function evidenceFor(body) {
@@ -28,6 +30,13 @@ function evidenceFor(body) {
     late: () => first.window.revoked === null && first.issues.some(({ code }) => code === 'after-cutoff-arrive'),
     parallel: () => first.witnesses.confirmation !== null && next.witnesses.confirmation === null &&
       next.window && next.window.ticket !== first.window.ticket,
+    rollover: () => first.clock?.model === 'modular-field-clock' &&
+      first.clock.observedCrossings.length > 0 &&
+      first.clock.tenableTimelines.length === 1 &&
+      first.clock.tenableTimelines[0].assignments.some(({ round }) => round > 0),
+    wrapgap: () => first.clock?.model === 'modular-field-clock' &&
+      first.clock.ambiguous === true &&
+      first.issues.some(({ code }) => code === 'clock-round-straddles-authority-boundary'),
   };
   return recognized[situation]() ? { accepted: true, outcomes } :
     { accepted: false, reason: 'fact-pattern-mismatch', outcomes };
@@ -60,7 +69,8 @@ function initial(ref) {
 function scope(report, body) {
   if (report.origin.elfSha256 !== body.origin.elfSha256 || report.origin.buildId !== body.origin.buildId)
     return 'different-executable';
-  if (report.policy !== body.review.policy) return 'different-policy';
+  if (!body.review.policy.startsWith('visit-witness/') ||
+      !report.policy.startsWith('visit-witness/')) return 'different-policy';
   return null;
 }
 

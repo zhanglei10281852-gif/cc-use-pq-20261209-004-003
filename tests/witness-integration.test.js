@@ -15,7 +15,7 @@ import { sha256 } from '../lib/contract.js';
 import { extractFrames } from '../wire/extract.js';
 
 const fixtures = new Map();
-const conditions = ['routine', 'revoked', 'unconfirmed', 'late', 'parallel'];
+const conditions = ['routine', 'revoked', 'unconfirmed', 'late', 'parallel', 'rollover', 'wrapgap'];
 const stamp = '2026-12-09T00:00:00.000Z';
 let term;
 let release;
@@ -73,6 +73,8 @@ test('controlled native children emit different evidence in the same compiled ex
     { confirmed: 0, outsideAuthority: 0, needsEvidence: 1 },
     { confirmed: 0, outsideAuthority: 1, needsEvidence: 0 },
     { confirmed: 1, outsideAuthority: 0, needsEvidence: 1 },
+    { confirmed: 1, outsideAuthority: 0, needsEvidence: 0 },
+    { confirmed: 0, outsideAuthority: 0, needsEvidence: 1 },
   ]);
   const normal = fixtures.get('routine').tape;
   const revoked = fixtures.get('revoked').tape;
@@ -191,10 +193,14 @@ test('qualification separates exact replays from evidence, wrong verdicts and in
     await cabinet.put(provisional('routine', 'zz-repeat'));
     const results = await qualify(cabinet, 'routine');
     assert.equal(results.result, 'qualified-for-fixture');
-    assert.equal(results.collection.scanned, 6);
+    assert.equal(results.collection.scanned, 8);
     assert.deepEqual(results.controls[0].identicalTapes, [{ id: 'zz-repeat', sameAs: 'routine' }]);
     assert.deepEqual(results.controls.find(({ situation }) => situation === 'parallel').supporting[0].outcomes,
       ['confirmed', 'needs-evidence']);
+    assert.deepEqual(results.controls.find(({ situation }) => situation === 'rollover').supporting[0].outcomes,
+      ['confirmed']);
+    assert.deepEqual(results.controls.find(({ situation }) => situation === 'wrapgap').supporting[0].outcomes,
+      ['needs-evidence']);
     const limited = await qualify(cabinet, 'routine', { maxRecords: 2 });
     assert.equal(limited.result, 'undetermined');
     assert.equal(limited.collection.complete, false);
